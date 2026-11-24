@@ -61,18 +61,19 @@ export const OrdersPage = ({ initialPaymentFilter = 'ALL' }: { initialPaymentFil
     }
   };
 
-  const filteredOrders = orders.filter(order => {
+  const scopedOrders = orders.filter(order => matchesRoute(order.customer_branches?.route_id));
+
+  const filteredOrders = scopedOrders.filter(order => {
     const matchesSearch = 
       order.id.toLowerCase().includes(search.toLowerCase()) || 
       order.customers?.name?.toLowerCase().includes(search.toLowerCase());
     const matchesStatus = statusFilter === 'ALL' || order.status === statusFilter;
-    const isInRoute = matchesRoute(order.customer_branches?.route_id);
     const { isPaid } = getPaymentSummary(order);
     const matchesPayment = paymentFilter === 'ALL' || (paymentFilter === 'PAID' ? isPaid : !isPaid);
-    return matchesSearch && matchesStatus && isInRoute && matchesPayment;
+    return matchesSearch && matchesStatus && matchesPayment;
   });
 
-  const paymentCounts = orders.filter(order => matchesRoute(order.customer_branches?.route_id)).reduce((counts, order) => {
+  const paymentCounts = scopedOrders.reduce((counts, order) => {
     if (getPaymentSummary(order).isPaid) counts.paid += 1;
     else counts.unpaid += 1;
     return counts;
@@ -118,7 +119,7 @@ export const OrdersPage = ({ initialPaymentFilter = 'ALL' }: { initialPaymentFil
       {isAgent && (
         <div className="flex w-full gap-1 overflow-x-auto rounded-xl border border-gray-200/60 bg-white p-1 shadow-sm sm:w-fit">
           {[
-            { value: 'ALL', label: 'Todos', count: orders.length },
+            { value: 'ALL', label: 'Todos', count: scopedOrders.length },
             { value: 'UNPAID', label: 'Pendientes de pago', count: paymentCounts.unpaid },
             { value: 'PAID', label: 'Pagados', count: paymentCounts.paid },
           ].map((tab) => (

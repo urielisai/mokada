@@ -1,7 +1,7 @@
 import { supabase } from '../../../lib/supabase/client';
 
 export const dashboardService = {
-  async getStats() {
+  async getStats(allowedRouteIds?: string[] | null) {
     // Current month filter
     const startOfMonth = new Date();
     startOfMonth.setDate(1);
@@ -18,13 +18,26 @@ export const dashboardService = {
       supabase.from('warehouses').select('*', { count: 'exact', head: true }),
       supabase.from('inventory_available').select('*', { count: 'exact', head: true }).eq('availability_status', 'LOW_STOCK'),
       supabase.from('inventory_available').select('*', { count: 'exact', head: true }).eq('availability_status', 'OUT_OF_STOCK'),
-      supabase.from('sales_orders').select('id, total_amount, created_by, customer_id, customers(name)').gte('created_at', startStr),
-      supabase.from('sales_order_payments').select('id, amount, payment_method, created_by').gte('created_at', startStr),
+      supabase.from('sales_orders').select('id, total_amount, created_by, customer_id, customers(name), customer_branches(route_id)').gte('created_at', startStr),
+      supabase.from('sales_order_payments').select('id, amount, payment_method, created_by, sales_orders(customer_branches(route_id))').gte('created_at', startStr),
       supabase.from('user_profiles').select('auth_user_id, first_name, last_name')
     ]);
 
-    const orders = ordersResponse.data || [];
-    const payments = paymentsResponse.data || [];
+    const matchesRoute = (routeId?: string | null) => {
+      if (!allowedRouteIds) return true;
+      if (!routeId) return false;
+      return allowedRouteIds.includes(routeId);
+    };
+
+    const orders = (ordersResponse.data || []).filter((order: any) => {
+      const branch = Array.isArray(order.customer_branches) ? order.customer_branches[0] : order.customer_branches;
+      return matchesRoute(branch?.route_id);
+    });
+    const payments = (paymentsResponse.data || []).filter((payment: any) => {
+      const so = Array.isArray(payment.sales_orders) ? payment.sales_orders[0] : payment.sales_orders;
+      const branch = Array.isArray(so?.customer_branches) ? so?.customer_branches[0] : so?.customer_branches;
+      return matchesRoute(branch?.route_id);
+    });
     const users = usersResponse.data || [];
 
     const userMap = new Map(users.map(u => [u.auth_user_id, `${u.first_name} ${u.last_name}`.trim()]));

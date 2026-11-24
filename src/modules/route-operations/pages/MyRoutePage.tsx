@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../../auth/context/useAuth';
+import { useRouteScope } from '../hooks/useRouteScope';
 import { useMyCurrentTrip, useTripExpenses, useSaveExpense, useExpenseCategories, useUpdateTripStatus, useUploadExpenseAttachment } from '../hooks/useRouteOperations';
 import { ordersService } from '../../orders/services/orders.service';
 import { generateRouteSettlementPdf } from '../utils/generateRouteSettlementPdf';
@@ -15,7 +16,9 @@ import { MapPin, DollarSign, Plus, Truck, Upload, Wallet, Banknote, Building2, F
 
 export const MyRoutePage = () => {
   const { profile } = useAuth();
-  const { data: trip, isLoading } = useMyCurrentTrip(profile?.id || null);
+  const { selectedRouteId, routeOptions } = useRouteScope();
+  const { data: trip, isLoading } = useMyCurrentTrip(profile?.id || null, selectedRouteId || null);
+  const activeRouteOption = routeOptions.find((r) => r.id === selectedRouteId);
   const { data: expenses } = useTripExpenses(trip?.id || null);
   const { data: categories } = useExpenseCategories();
   const saveExpense = useSaveExpense();
@@ -41,19 +44,24 @@ export const MyRoutePage = () => {
   });
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
 
+  const effectiveRouteId = selectedRouteId || trip?.route_id;
+
   useEffect(() => {
-    if (trip?.route_id && trip?.week_start_date && trip?.week_end_date && profile?.auth_user_id) {
+    if (effectiveRouteId && trip?.week_start_date && trip?.week_end_date && profile?.auth_user_id) {
       setIsLoadingPayments(true);
       ordersService
-        .getRoutePayments(trip.route_id, trip.week_start_date, trip.week_end_date, profile.auth_user_id)
+        .getRoutePayments(effectiveRouteId, trip.week_start_date, trip.week_end_date, profile.auth_user_id)
         .then((data) => setPayments(data || []))
         .catch((err) => console.error('Error fetching route payments:', err))
         .finally(() => setIsLoadingPayments(false));
     }
-  }, [trip?.route_id, trip?.week_start_date, trip?.week_end_date, profile?.auth_user_id]);
+  }, [effectiveRouteId, trip?.week_start_date, trip?.week_end_date, profile?.auth_user_id]);
 
   if (isLoading) return <LoadingState message="Buscando ruta asignada..." />;
   if (!trip) return <EmptyState title="Sin ruta asignada" description="No tienes una ruta asignada para esta semana." />;
+
+  const displayRouteCode = activeRouteOption?.code || trip.routes?.code || 'RUTA';
+  const displayRouteName = activeRouteOption?.name || trip.routes?.name || 'Ruta Agente';
 
   const cashPayments = payments.filter((p) => p.payment_method === 'CASH');
   const transferPayments = payments.filter((p) => p.payment_method === 'TRANSFER');
@@ -72,8 +80,8 @@ export const MyRoutePage = () => {
 
   const handleDownloadPdfReport = () => {
     generateRouteSettlementPdf({
-      routeCode: trip.routes?.code || 'RUTA',
-      routeName: trip.routes?.name || 'Ruta Agente',
+      routeCode: displayRouteCode,
+      routeName: displayRouteName,
       agentName: `${profile?.first_name || ''} ${profile?.last_name || ''}`.trim() || 'Agente de Ruta',
       vehicleInfo: trip.vehicle ? `${trip.vehicle.internal_code} (${trip.vehicle.brand} ${trip.vehicle.model})` : 'Sin Vehículo',
       weekStartDate: trip.week_start_date,
@@ -171,8 +179,8 @@ export const MyRoutePage = () => {
       <div className="bg-white border border-gray-200/60 rounded-2xl p-6">
         <div className="flex items-center justify-between mb-4">
           <div>
-            <p className="text-[12px] font-medium uppercase tracking-wide text-muted">Ruta asignada</p>
-            <p className="text-[20px] font-bold text-ink">{trip.routes?.code} — {trip.routes?.name}</p>
+            <p className="text-[12px] font-medium uppercase tracking-wide text-muted">Ruta activa</p>
+            <p className="text-[20px] font-bold text-ink">{displayRouteCode} — {displayRouteName}</p>
           </div>
           <StatusBadge status={trip.status} />
         </div>

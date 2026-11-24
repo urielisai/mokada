@@ -145,35 +145,52 @@ export const expenseService = {
   },
 
   // Dashboard stats
-  async getDashboardStats() {
+  async getDashboardStats(allowedRouteIds?: string[] | null, allowedRouteCodes?: string[] | null) {
     const today = new Date().toISOString().split('T')[0];
 
     // Active trips this week
-    const { data: activeTrips } = await supabase
+    let activeTripsQuery = supabase
       .from('route_trips')
-      .select('id, status, budget_amount')
+      .select('id, route_id, status, budget_amount')
       .lte('week_start_date', today)
       .gte('week_end_date', today)
       .not('status', 'in', '("CANCELLED","SETTLED")');
+    if (Array.isArray(allowedRouteIds) && allowedRouteIds.length > 0) {
+      activeTripsQuery = activeTripsQuery.in('route_id', allowedRouteIds);
+    }
+    const { data: activeTrips } = await activeTripsQuery;
 
     // Pending review
-    const { count: pendingReview } = await supabase
+    let pendingReviewQuery = supabase
       .from('route_trips')
       .select('*', { count: 'exact', head: true })
       .in('status', ['COMPLETED', 'UNDER_REVIEW']);
+    if (Array.isArray(allowedRouteIds) && allowedRouteIds.length > 0) {
+      pendingReviewQuery = pendingReviewQuery.in('route_id', allowedRouteIds);
+    }
+    const { count: pendingReview } = await pendingReviewQuery;
 
     // Pending settlements
-    const { count: pendingSettlements } = await supabase
+    const { data: pendingSettlementRows } = await supabase
       .from('route_trip_settlements')
-      .select('*', { count: 'exact', head: true })
+      .select('id, route_trips(route_id)')
       .eq('status', 'PENDING');
+    const pendingSettlements = (pendingSettlementRows || []).filter((row: any) => {
+      if (!Array.isArray(allowedRouteIds) || allowedRouteIds.length === 0) return true;
+      const trip = Array.isArray(row.route_trips) ? row.route_trips[0] : row.route_trips;
+      return trip?.route_id && allowedRouteIds.includes(trip.route_id);
+    }).length;
 
     // Financial summary for active week
-    const { data: financialData } = await supabase
+    let financialQuery = supabase
       .from('route_trip_financial_summary')
       .select('*')
       .lte('week_start_date', today)
       .gte('week_end_date', today);
+    if (Array.isArray(allowedRouteCodes) && allowedRouteCodes.length > 0) {
+      financialQuery = financialQuery.in('route_code', allowedRouteCodes);
+    }
+    const { data: financialData } = await financialQuery;
 
     const totalBudget = financialData?.reduce((sum, r) => sum + Number(r.budget_amount || 0), 0) || 0;
     const totalExpenses = financialData?.reduce((sum, r) => sum + Number(r.total_expenses || 0), 0) || 0;

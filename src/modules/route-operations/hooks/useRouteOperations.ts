@@ -85,7 +85,7 @@ export const useUpdateTripStatus = () => {
   });
 };
 
-export const useMyCurrentTrip = (agentProfileId: string | null) => {
+export const useMyCurrentTrip = (agentProfileId: string | null, preferredRouteId?: string | null) => {
   const queryClient = useQueryClient();
   useEffect(() => {
     if (!agentProfileId) return;
@@ -96,8 +96,8 @@ export const useMyCurrentTrip = (agentProfileId: string | null) => {
     return () => { supabase.removeChannel(channel); };
   }, [agentProfileId, queryClient]);
   return useQuery({
-    queryKey: [...routeKeys.myTrip(), agentProfileId],
-    queryFn: () => routeService.getMyCurrentTrip(agentProfileId!),
+    queryKey: [...routeKeys.myTrip(), agentProfileId, preferredRouteId || ''],
+    queryFn: () => routeService.getMyCurrentTrip(agentProfileId!, preferredRouteId),
     enabled: !!agentProfileId,
     refetchInterval: 10000,
   });
@@ -195,9 +195,9 @@ export const useCreateSettlement = () => {
 };
 
 // Dashboard
-export const useRouteOpsDashboard = () => {
+export const useRouteOpsDashboard = (allowedRouteIds?: string[] | null, allowedRouteCodes?: string[] | null) => {
   return useQuery({
-    queryKey: routeOpsKeys.dashboard(),
-    queryFn: expenseService.getDashboardStats,
+    queryKey: [...routeOpsKeys.dashboard(), allowedRouteIds, allowedRouteCodes],
+    queryFn: () => expenseService.getDashboardStats(allowedRouteIds, allowedRouteCodes),
   });
 };

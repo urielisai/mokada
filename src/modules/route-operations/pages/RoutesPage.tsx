@@ -3,10 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { Table, type Column } from '../../../components/ui/Table';
 import { formatCurrency } from '../../../utils/formatters';
 import { useRoutes } from '../hooks/useRouteOperations';
+import { useRouteScope } from '../hooks/useRouteScope';
 
 export const RoutesPage = () => {
   const navigate = useNavigate();
   const { data, isLoading } = useRoutes();
+  const { matchesRoute } = useRouteScope();
+  const filteredRoutes = (data || []).filter((item: any) => matchesRoute(item.id));
 
   const columns: Column<any>[] = [
     { header: 'Código', accessorKey: 'code', className: 'font-medium text-slate-900' },
@@ -74,10 +77,10 @@ export const RoutesPage = () => {
       </div>
 
       <Table
-        data={data || []}
+        data={filteredRoutes}
         columns={columns}
         isLoading={isLoading}
-        isEmpty={!data?.length}
+        isEmpty={!filteredRoutes.length}
         emptyTitle="Sin rutas"
         emptyMessage="No se han definido rutas comerciales aún."
       />

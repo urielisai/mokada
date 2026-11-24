@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { ordersService } from '../../orders/services/orders.service';
 import { useMyCurrentTrip } from '../hooks/useRouteOperations';
+import { useRouteScope } from '../hooks/useRouteScope';
 import { useAuth } from '../../auth/context/useAuth';
 import { Table, type Column } from '../../../components/ui/Table';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
@@ -13,8 +14,13 @@ import toast from 'react-hot-toast';
 
 export const RouteDebtsPage = () => {
   const { profile } = useAuth();
-  const { data: assignedTrip, isLoading: isLoadingTrip, error: tripError } = useMyCurrentTrip(profile?.id || null);
-  const selectedRouteId = assignedTrip?.route_id || '';
+  const { selectedRouteId: activeScopeRouteId, routeOptions } = useRouteScope();
+  const { data: assignedTrip, isLoading: isLoadingTrip, error: tripError } = useMyCurrentTrip(
+    profile?.id || null,
+    activeScopeRouteId || null,
+  );
+  const selectedRouteId = activeScopeRouteId || assignedTrip?.route_id || '';
+  const activeRouteOption = routeOptions.find((r) => r.id === selectedRouteId);
   const [orders, setOrders] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'ALL' | 'PENDING' | 'OVERDUE' | 'PAID'>('PENDING');
@@ -264,8 +270,18 @@ export const RouteDebtsPage = () => {
         <div className="flex min-h-11 items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 shadow-sm">
           <Route className="h-4 w-4 text-accent" />
           <div className="min-w-0">
-            <p className="text-[11px] text-muted">Ruta asignada de la semana</p>
-            <p className="text-sm font-semibold text-ink">{isLoadingTrip ? 'Cargando...' : assignedTrip ? `${assignedTrip.routes?.code} - ${assignedTrip.routes?.name} · ${assignedTrip.week_start_date} al ${assignedTrip.week_end_date}` : tripError ? 'No se pudo consultar la ruta' : 'Sin ruta asignada esta semana'}</p>
+            <p className="text-[11px] text-muted">Ruta activa</p>
+            <p className="text-sm font-semibold text-ink">
+              {activeRouteOption
+                ? `${activeRouteOption.code || 'RUTA'} - ${activeRouteOption.name}`
+                : isLoadingTrip
+                  ? 'Cargando...'
+                  : assignedTrip
+                    ? `${assignedTrip.routes?.code} - ${assignedTrip.routes?.name} · ${assignedTrip.week_start_date} al ${assignedTrip.week_end_date}`
+                    : tripError
+                      ? 'No se pudo consultar la ruta'
+                      : 'Sin ruta asignada esta semana'}
+            </p>
           </div>
         </div>
       </div>

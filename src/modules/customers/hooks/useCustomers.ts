@@ -10,7 +10,7 @@ import {
   type FiscalFormValues,
 } from '../services/customers.service';
 
-export const useCustomers = (filters: { search?: string }) => {
+export const useCustomers = (filters: { search?: string; routeIds?: string[] | null }) => {
   return useQuery({
     queryKey: customerKeys.list(filters),
     queryFn: () => customersService.getCustomers(filters),

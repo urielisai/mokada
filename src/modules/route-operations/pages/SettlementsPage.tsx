@@ -1,17 +1,31 @@
 import { useFinancialSummary, useCreateSettlement } from '../hooks/useRouteOperations';
+import { useRouteScope } from '../hooks/useRouteScope';
 import { useAuth } from '../../auth/context/useAuth';
 import { Table, type Column } from '../../../components/ui/Table';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { formatCurrency } from '../../../utils/formatters';
 import { ConfirmModal } from '../../../components/ui/ConfirmModal';
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 
 export const SettlementsPage = () => {
   const { profile } = useAuth();
+  const { selectedRouteId, routeOptions } = useRouteScope();
   const { data, isLoading } = useFinancialSummary({ statuses: ['COMPLETED', 'UNDER_REVIEW'] });
   const createSettlement = useCreateSettlement();
   const [confirmTrip, setConfirmTrip] = useState<any>(null);
+
+  const filteredData = useMemo(() => {
+    if (!selectedRouteId) return data || [];
+    const activeRoute = routeOptions.find((r) => r.id === selectedRouteId);
+    if (!activeRoute) return data || [];
+    return (data || []).filter(
+      (item: any) =>
+        item.route_id === selectedRouteId ||
+        (activeRoute.code && item.route_code === activeRoute.code) ||
+        item.route_name === activeRoute.name,
+    );
+  }, [data, routeOptions, selectedRouteId]);
 
   const handleSettle = async () => {
     if (!confirmTrip || !profile) return;
@@ -93,10 +107,10 @@ export const SettlementsPage = () => {
       </div>
 
       <Table
-        data={data || []}
+        data={filteredData}
         columns={columns}
         isLoading={isLoading}
-        isEmpty={!data?.length}
+        isEmpty={!filteredData.length}
         emptyTitle="Sin conciliaciones pendientes"
         emptyMessage="No hay viajes en revisión para liquidar."
       />

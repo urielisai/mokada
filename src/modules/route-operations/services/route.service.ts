@@ -153,7 +153,7 @@ export const routeService = {
     return data;
   },
 
-  async getMyCurrentTrip(agentProfileId: string) {
+  async getMyCurrentTrip(agentProfileId: string, preferredRouteId?: string | null) {
     const today = new Date();
     const localDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 
@@ -162,6 +162,22 @@ export const routeService = {
       p_agent_id: agentProfileId,
       p_local_date: localDate
     });
+
+    if (preferredRouteId) {
+      const { data: matchingTrip } = await supabase
+        .from('route_trips')
+        .select('*, routes(code, name, description), vehicle:fleet_vehicles!route_trips_vehicle_id_fkey(internal_code, plate_number, brand, model)')
+        .eq('agent_id', agentProfileId)
+        .eq('route_id', preferredRouteId)
+        .lte('week_start_date', localDate)
+        .gte('week_end_date', localDate)
+        .in('status', ['PLANNED', 'ASSIGNED', 'IN_PROGRESS', 'COMPLETED', 'UNDER_REVIEW', 'SETTLED'])
+        .order('week_start_date', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (matchingTrip) return matchingTrip;
+    }
 
     const { data: active, error: activeErr } = await supabase
       .from('route_trips')

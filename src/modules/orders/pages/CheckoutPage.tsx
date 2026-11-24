@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCartStore } from '../../catalog/store/useCartStore';
 import { useAuth } from '../../auth/context/useAuth';
+import { useRouteScope } from '../../route-operations/hooks/useRouteScope';
 import { ordersService } from '../services/orders.service';
 import { customersService, type CustomerBranch } from '../../customers/services/customers.service';
 import { ShoppingCart, CheckCircle2, ChevronRight, Loader2, ArrowLeft } from 'lucide-react';
@@ -17,6 +18,7 @@ import { CreditSelector } from '../components/CreditSelector';
 export const CheckoutPage = () => {
   const { items, clearCart } = useCartStore();
   const { profile, isAdmin } = useAuth();
+  const { allowedRouteIds, matchesRoute, isLoading: isLoadingRouteScope } = useRouteScope();
   const navigate = useNavigate();
   const isStaff = isAdmin || profile?.user_type === 'AGENT';
   const { data: warehouses } = useWarehouses();
@@ -27,12 +29,18 @@ export const CheckoutPage = () => {
   const warranties=useQuery({queryKey:['available-warranties'],enabled:isAdmin,queryFn:async()=>{
     const rows:any[]=[];
     for(let from=0;;from+=500){
-      const {data,error}=await (supabase as any).from('sales_order_returns').select('*, source_order:sales_orders!sales_order_returns_order_id_fkey(customer_id,branch_id,warehouse_id), replacements:sales_orders!sales_orders_warranty_return_id_fkey(id,status), item:sales_order_items!sales_order_returns_item_id_fkey(product_id,products(name,code))').eq('status','APPROVED').order('created_at',{ascending:false}).order('id').range(from,from+499);
+      const {data,error}=await (supabase as any).from('sales_order_returns').select('*, source_order:sales_orders!sales_order_returns_order_id_fkey(customer_id,branch_id,warehouse_id,customer_branches(route_id)), replacements:sales_orders!sales_orders_warranty_return_id_fkey(id,status), item:sales_order_items!sales_order_returns_item_id_fkey(product_id,products(name,code))').eq('status','APPROVED').order('created_at',{ascending:false}).order('id').range(from,from+499);
       if(error)throw error;rows.push(...data);if(data.length<500)break;
     }
     return rows.filter(r=>!(Array.isArray(r.replacements)?r.replacements:(r.replacements?[r.replacements]:[])).some((o:any)=>o.status!=='CANCELLED'));
   }});
-  const warranty=warranties.data?.find(r=>r.id===warrantyId);
+  const filteredWarranties = (warranties.data || []).filter((r: any) => {
+    const branch = Array.isArray(r.source_order?.customer_branches)
+      ? r.source_order?.customer_branches[0]
+      : r.source_order?.customer_branches;
+    return matchesRoute(branch?.route_id);
+  });
+  const warranty=filteredWarranties.find((r: any)=>r.id===warrantyId);
   const { data: listPrices, isFetching: loadingPrices, error: priceError } = useQuery({
     queryKey: ['checkout-prices', priceListId, items.map(i => i.product_id)],
     enabled: isStaff && !!priceListId && items.length > 0,
@@ -102,11 +110,43 @@ export const CheckoutPage = () => {
     }
   }, [priceLists, priceListId]);
 
-  // Initialize customers for agents
+  const handleSearchCustomers = useCallback(async (query: string) => {
+    if ((isAdmin || profile?.user_type === 'AGENT') && isLoadingRouteScope) {
+      return;
+    }
+    setIsSearchingCustomers(true);
+    try {
+      const data = await customersService.getCustomers({
+        search: query,
+        routeIds: isAdmin || profile?.user_type === 'AGENT' ? allowedRouteIds : undefined,
+      });
+      const scopedCustomers = (isAdmin || profile?.user_type === 'AGENT')
+        ? data.filter(c => matchesRoute(c.main_branch_route_id) && c.is_active)
+        : data;
+      setCustomerOptions(scopedCustomers.map(c => ({
+        value: c.id,
+        label: c.name,
+        description: [c.main_branch_route_name, c.email].filter(Boolean).join(' · ')
+      })));
+      setSelectedCustomerId(current => {
+        if (!current) return '';
+        const stillAllowed = scopedCustomers.some(c => c.id === current);
+        if (!stillAllowed && !query.trim()) return '';
+        return current;
+      });
+    } catch (error) {
+      console.error('Error loading customers:', error);
+    } finally {
+      setIsSearchingCustomers(false);
+    }
+  }, [allowedRouteIds, isAdmin, isLoadingRouteScope, matchesRoute, profile?.user_type]);
+
+  // Initialize customers for agents / refresh when active route changes
   useEffect(() => {
     if (isAdmin || profile?.user_type === 'AGENT') {
-      // Just fetch an initial batch (empty search)
-      handleSearchCustomers('');
+      if (!isLoadingRouteScope) {
+        void handleSearchCustomers('');
+      }
     } else {
       const fetchMyCustomerId = async () => {
         try {
@@ -120,34 +160,22 @@ export const CheckoutPage = () => {
       };
       fetchMyCustomerId();
     }
-  }, [isAdmin, profile]);
-
-  const handleSearchCustomers = async (query: string) => {
-    setIsSearchingCustomers(true);
-    try {
-      const data = await customersService.getCustomers({ search: query });
-      setCustomerOptions(data.map(c => ({
-        value: c.id,
-        label: c.name,
-        description: c.email || ''
-      })));
-    } catch (error) {
-      console.error('Error loading customers:', error);
-    } finally {
-      setIsSearchingCustomers(false);
-    }
-  };
+  }, [handleSearchCustomers, isAdmin, isLoadingRouteScope, profile]);
 
   useEffect(() => {
     if (selectedCustomerId) {
       const loadBranches = async () => {
         try {
           const data = await customersService.getBranches(selectedCustomerId);
-          setBranches(data);
-          if (data.length === 1) {
-            setSelectedBranchId(data[0].id);
+          const scopedBranches = (isAdmin || profile?.user_type === 'AGENT')
+            ? data.filter(b => b.is_active && matchesRoute(b.route_id))
+            : data.filter(b => b.is_active);
+          setBranches(scopedBranches);
+          if (scopedBranches.length === 1) {
+            setSelectedBranchId(scopedBranches[0].id);
           } else {
-            setSelectedBranchId('');
+            const mainBranch = scopedBranches.find(b => b.is_main);
+            setSelectedBranchId(mainBranch ? mainBranch.id : '');
           }
         } catch (error) {
           console.error('Error loading branches:', error);
@@ -159,7 +187,7 @@ export const CheckoutPage = () => {
       setBranches([]);
       setSelectedBranchId('');
     }
-  }, [selectedCustomerId]);
+  }, [selectedCustomerId, isAdmin, profile?.user_type, matchesRoute]);
 
   if (items.length === 0 && !isSuccess) {
     return (
@@ -349,7 +377,7 @@ export const CheckoutPage = () => {
 
           <div className="bg-white border border-gray-200/60 rounded-2xl p-6 shadow-sm">
             <h3 className="text-lg font-semibold text-ink mb-4">Productos</h3>
-            {isAdmin && <label className="block text-[13px] mb-5">Reposición por garantía (opcional)<select value={warrantyId} disabled={warranties.isLoading || !!warranties.error} onChange={e=>{setWarrantyId(e.target.value);sessionStorage.removeItem('warranty-return-id');}} className="block w-full border border-gray-200 rounded-lg p-2 mt-1"><option value="">Venta normal</option>{warranties.data?.map(r=><option value={r.id} key={r.id}>{r.item.products?.code} · {r.quantity} pieza(s) · {r.id.slice(0,8)}</option>)}</select>{warranties.error && <span className="text-red-600">No se pudieron consultar las garantías.</span>}{warrantyId && <p className="text-muted mt-2">La reposición consume inventario. Su importe marcado pagado no se cuenta como una nueva venta en el reporte de ganancias.</p>}</label>}
+            {isAdmin && <label className="block text-[13px] mb-5">Reposición por garantía (opcional)<select value={warrantyId} disabled={warranties.isLoading || !!warranties.error} onChange={e=>{setWarrantyId(e.target.value);sessionStorage.removeItem('warranty-return-id');}} className="block w-full border border-gray-200 rounded-lg p-2 mt-1"><option value="">Venta normal</option>{filteredWarranties.map((r: any)=><option value={r.id} key={r.id}>{r.item.products?.code} · {r.quantity} pieza(s) · {r.id.slice(0,8)}</option>)}</select>{warranties.error && <span className="text-red-600">No se pudieron consultar las garantías.</span>}{warrantyId && <p className="text-muted mt-2">La reposición consume inventario. Su importe marcado pagado no se cuenta como una nueva venta en el reporte de ganancias.</p>}</label>}
             <div className="space-y-4">
               {pricedItems.map(item => (
                 <div key={item.product_id} className="flex justify-between items-center py-2 border-b border-gray-50 last:border-0">

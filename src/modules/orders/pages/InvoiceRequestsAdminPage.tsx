@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { ordersService } from '../services/orders.service';
+import { useRouteScope } from '../../route-operations/hooks/useRouteScope';
 import { Modal } from '../../../components/ui/Modal';
 import { buildOrderInvoicePdf, invoicePaymentForms, invoiceRows } from '../utils/orderInvoice';
 import {
@@ -41,6 +42,7 @@ const formatCurrency = (amount: number) =>
 
 export const InvoiceRequestsAdminPage = () => {
   const queryClient = useQueryClient();
+  const { matchesRoute } = useRouteScope();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'INVOICED'>('ALL');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -95,25 +97,32 @@ export const InvoiceRequestsAdminPage = () => {
   });
 
   const enrichedRequests = useMemo(() => {
-    return requests.map((req: any) => {
-      const items = Array.isArray(req.items) ? req.items : [];
-      const totalUnits = items.reduce((sum: number, item: any) => sum + Number(item.quantity || 0), 0);
-      const totalAmount = items.reduce(
-        (sum: number, item: any) =>
-          sum + Number(item.quantity || 0) * Number(item.order_item?.unit_price || 0),
-        0
-      );
-      const satForm = resolveSatPaymentForm(req.invoice_payment_form || req.invoice_details?.payment_form);
-      const satMethod = resolveSatPaymentMethod(satForm, req.order?.payment_type);
-      return {
-        ...req,
-        totalUnits,
-        totalAmount,
-        satForm,
-        satMethod,
-      };
-    });
-  }, [requests]);
+    return requests
+      .filter((req: any) => {
+        const branch = Array.isArray(req.order?.customer_branches)
+          ? req.order?.customer_branches[0]
+          : req.order?.customer_branches;
+        return matchesRoute(branch?.route_id);
+      })
+      .map((req: any) => {
+        const items = Array.isArray(req.items) ? req.items : [];
+        const totalUnits = items.reduce((sum: number, item: any) => sum + Number(item.quantity || 0), 0);
+        const totalAmount = items.reduce(
+          (sum: number, item: any) =>
+            sum + Number(item.quantity || 0) * Number(item.order_item?.unit_price || 0),
+          0
+        );
+        const satForm = resolveSatPaymentForm(req.invoice_payment_form || req.invoice_details?.payment_form);
+        const satMethod = resolveSatPaymentMethod(satForm, req.order?.payment_type);
+        return {
+          ...req,
+          totalUnits,
+          totalAmount,
+          satForm,
+          satMethod,
+        };
+      });
+  }, [requests, matchesRoute]);
 
   const filteredRequests = useMemo(() => {
     const term = search.trim().toLowerCase();

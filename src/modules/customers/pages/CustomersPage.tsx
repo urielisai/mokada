@@ -27,7 +27,7 @@ export const CustomersPage = () => {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 150);
-  const { isAdmin, matchesRoute } = useRouteScope();
+  const { isAdmin, allowedRouteIds, matchesRoute } = useRouteScope();
   const [customerToToggle, setCustomerToToggle] = useState<CustomerSummary | null>(null);
   const [isCleanupModalOpen, setIsCleanupModalOpen] = useState(false);
   const [hasBackedUpCsv, setHasBackedUpCsv] = useState(false);
@@ -37,7 +37,10 @@ export const CustomersPage = () => {
     message: '',
     type: 'error',
   });
-  const { data: customers = [], isLoading, isFetching, isError, error, refetch } = useCustomers({ search: debouncedSearch });
+  const { data: customers = [], isLoading, isFetching, isError, error, refetch } = useCustomers({
+    search: debouncedSearch,
+    routeIds: allowedRouteIds,
+  });
   const {
     data: customersWithoutBranches = [],
     isLoading: isLoadingWithoutBranches,

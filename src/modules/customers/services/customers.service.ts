@@ -347,8 +347,23 @@ const getRoutes = async () => {
   return (data || []) as CustomerRouteOption[];
 };
 
-const getCustomers = async ({ search = '' }: { search?: string }) => {
+const getCustomers = async ({
+  search = '',
+  routeIds,
+}: {
+  search?: string;
+  routeIds?: string[] | null;
+}) => {
+  if (Array.isArray(routeIds) && routeIds.length === 0) {
+    return [] as CustomerSummary[];
+  }
+
   let query = (supabase as any).from('customer_summaries').select('*').order('created_at', { ascending: false });
+
+  if (Array.isArray(routeIds) && routeIds.length > 0) {
+    query = query.in('main_branch_route_id', routeIds);
+  }
+
   const normalizedSearch = search.replace(/[,(){}"]/g, ' ').trim();
 
   if (normalizedSearch) {

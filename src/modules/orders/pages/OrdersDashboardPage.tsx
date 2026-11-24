@@ -1,10 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { ordersService } from '../services/orders.service';
+import { useRouteScope } from '../../route-operations/hooks/useRouteScope';
 import { supabase } from '../../../lib/supabase/client';
 import { OrdersDashboard } from '../components/OrdersDashboard';
 import { Loader2 } from 'lucide-react';
 
 export const OrdersDashboardPage = () => {
+  const { matchesRoute } = useRouteScope();
   const [orders, setOrders] = useState<any[]>([]);
   const [agents, setAgents] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -53,6 +55,11 @@ export const OrdersDashboardPage = () => {
     }
   };
 
+  const scopedOrders = useMemo(
+    () => orders.filter((order) => matchesRoute(order.customer_branches?.route_id)),
+    [orders, matchesRoute],
+  );
+
   if (isLoading) {
     return (
       <div className="flex justify-center items-center h-64">
@@ -63,7 +70,7 @@ export const OrdersDashboardPage = () => {
 
   return (
     <div className="space-y-6 pb-12">
-      <OrdersDashboard orders={orders} agents={agents} />
+      <OrdersDashboard orders={scopedOrders} agents={agents} />
     </div>
   );
 };

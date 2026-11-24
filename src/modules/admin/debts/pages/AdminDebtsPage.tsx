@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { ordersService } from '../../../orders/services/orders.service';
+import { useRouteScope } from '../../../route-operations/hooks/useRouteScope';
 import { supabase } from '../../../../lib/supabase/client';
 import { Table, type Column } from '../../../../components/ui/Table';
 import { StatusBadge } from '../../../../components/ui/StatusBadge';
@@ -22,6 +23,7 @@ import toast from 'react-hot-toast';
 export type DebtFilterTab = 'ALL' | 'PENDING' | 'OVERDUE' | 'PENDING_APPROVAL' | 'PAID';
 
 export const AdminDebtsPage = () => {
+  const { matchesRoute } = useRouteScope();
   const [orders, setOrders] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<DebtFilterTab>('ALL');
@@ -65,7 +67,9 @@ export const AdminDebtsPage = () => {
   const todayStr = new Date().toISOString().split('T')[0];
 
   const processedOrders = useMemo(() => {
-    return orders.map((order) => {
+    return orders
+      .filter((order) => matchesRoute(order.customer_branches?.route_id))
+      .map((order) => {
       const totalCost = Number(order.total_amount || 0);
       const amountPaid = Number(order.amount_paid || 0);
       const remainingBalance = Math.max(totalCost - amountPaid, 0);
@@ -103,7 +107,7 @@ export const AdminDebtsPage = () => {
         isPendingApproval,
       };
     });
-  }, [orders, todayStr]);
+  }, [orders, todayStr, matchesRoute]);
 
   const filteredOrders = useMemo(() => {
     return processedOrders.filter((order) => {

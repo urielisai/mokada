@@ -58,29 +58,34 @@ export const WarrantyOrdersPage = () => {
     return () => { supabase.removeChannel(channel); };
   }, [fetchWarranties]);
 
+  const scopedWarranties = useMemo(() => warranties.filter(warranty => {
+    const order = firstRelation<any>(warranty.source_order);
+    const branch = firstRelation<any>(order?.customer_branches);
+    return matchesRoute(branch?.route_id);
+  }), [warranties, matchesRoute]);
+
   const counts = useMemo(() => ({
-    total: warranties.length,
-    pending: warranties.filter(warranty => warranty.status === 'PENDING').length,
-    approved: warranties.filter(warranty => warranty.status === 'APPROVED').length,
-    withoutReplacement: warranties.filter(warranty => {
+    total: scopedWarranties.length,
+    pending: scopedWarranties.filter(warranty => warranty.status === 'PENDING').length,
+    approved: scopedWarranties.filter(warranty => warranty.status === 'APPROVED').length,
+    withoutReplacement: scopedWarranties.filter(warranty => {
       const replacements = Array.isArray(warranty.replacement_orders)
         ? warranty.replacement_orders
         : warranty.replacement_orders ? [warranty.replacement_orders] : [];
       return warranty.status === 'APPROVED' && !replacements.some((order:any) => order.status !== 'CANCELLED');
     }).length,
-  }), [warranties]);
+  }), [scopedWarranties]);
 
-  const filteredWarranties = useMemo(() => warranties.filter(warranty => {
+  const filteredWarranties = useMemo(() => scopedWarranties.filter(warranty => {
     const order = firstRelation<any>(warranty.source_order);
     const item = firstRelation<any>(warranty.item);
     const product = firstRelation<any>(item?.products);
     const customer = firstRelation<any>(order?.customers);
-    const branch = firstRelation<any>(order?.customer_branches);
     const term = search.trim().toLowerCase();
     const matchesSearch = !term || [warranty.id, order?.id, product?.code, product?.name, customer?.name, customer?.email]
       .some(value => String(value || '').toLowerCase().includes(term));
-    return matchesSearch && matchesRoute(branch?.route_id) && (statusFilter === 'ALL' || warranty.status === statusFilter);
-  }), [search, statusFilter, warranties, matchesRoute]);
+    return matchesSearch && (statusFilter === 'ALL' || warranty.status === statusFilter);
+  }), [search, statusFilter, scopedWarranties]);
 
   return (
     <div className="space-y-6">

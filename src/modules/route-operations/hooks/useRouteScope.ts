@@ -66,15 +66,15 @@ export const useRouteScope = () => {
     return routeOptions.map((route) => route.id);
   }, [isAdmin, routeOptions, selectedRouteId]);
 
-  // Agents also keep records without a route (e.g. a customer they created
-  // before assigning a branch route).
+  // Only match records that explicitly belong to the active/allowed route(s).
+  // When allowedRouteIds is null (admin with "Todas las rutas"), all records match.
   const matchesRoute = useCallback(
     (routeId: string | null | undefined) => {
       if (!allowedRouteIds) return true;
-      if (!routeId) return !isAdmin;
+      if (!routeId) return false;
       return allowedRouteIds.includes(routeId);
     },
-    [allowedRouteIds, isAdmin],
+    [allowedRouteIds],
   );
 
   return {

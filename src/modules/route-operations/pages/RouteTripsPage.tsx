@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useRouteTrips, useSaveRouteTrip, useRoutes, useAgents, useAvailableVehicles } from '../hooks/useRouteOperations';
+import { useRouteScope } from '../hooks/useRouteScope';
 import { Table, type Column } from '../../../components/ui/Table';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { Modal } from '../../../components/ui/Modal';
@@ -21,6 +22,7 @@ const EMPTY_FORM = {
 
 export const RouteTripsPage = () => {
   const { data, isLoading } = useRouteTrips();
+  const { matchesRoute, selectedRouteId } = useRouteScope();
   const saveTrip = useSaveRouteTrip();
   const { data: routes } = useRoutes();
   const { data: agents } = useAgents();
@@ -28,6 +30,10 @@ export const RouteTripsPage = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [editId, setEditId] = useState<string | null>(null);
+  const filteredTrips = useMemo(
+    () => (data || []).filter((trip: any) => matchesRoute(trip.route_id)),
+    [data, matchesRoute],
+  );
   const conflictingTrip = (agentId: string) => form.week_start_date && form.week_end_date && data?.find(trip =>
     trip.agent_id === agentId && trip.id !== editId && trip.status !== 'CANCELLED'
     && trip.week_start_date <= form.week_end_date && trip.week_end_date >= form.week_start_date
@@ -40,7 +46,12 @@ export const RouteTripsPage = () => {
     .map(second => ({ first, second })));
 
   const openNew = () => {
-    setForm(EMPTY_FORM);
+    const preselectedRoute = selectedRouteId ? routes?.find((r: any) => r.id === selectedRouteId) : undefined;
+    setForm({
+      ...EMPTY_FORM,
+      route_id: preselectedRoute ? preselectedRoute.id : '',
+      budget_amount: preselectedRoute?.default_weekly_budget || 0,
+    });
     setEditId(null);
     setModalOpen(true);
   };
@@ -120,10 +131,10 @@ export const RouteTripsPage = () => {
         </p>)}
       </div>}
       <Table
-        data={data || []}
+        data={filteredTrips}
         columns={columns}
         isLoading={isLoading}
-        isEmpty={!data?.length}
+        isEmpty={!filteredTrips.length}
         emptyTitle="Sin viajes"
         emptyMessage="No se han asignado viajes semanales aún."
       />

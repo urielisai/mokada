@@ -1,4 +1,5 @@
 import { useRouteOpsDashboard } from '../hooks/useRouteOperations';
+import { useRouteScope } from '../hooks/useRouteScope';
 import { LoadingState } from '../../../components/ui/LoadingState';
 import { formatCurrency } from '../../../utils/formatters';
 import { Link } from 'react-router-dom';
@@ -18,7 +19,13 @@ import {
 import { Route, Truck, Users, AlertCircle, ClipboardCheck, PieChart as PieChartIcon, BarChart2 } from 'lucide-react';
 
 export const RouteOpsDashboardPage = () => {
-  const { data: stats, isLoading } = useRouteOpsDashboard();
+  const { allowedRouteIds, routeOptions } = useRouteScope();
+  const allowedRouteCodes = allowedRouteIds
+    ? routeOptions
+        .filter((r) => allowedRouteIds.includes(r.id) && r.code)
+        .map((r) => r.code as string)
+    : null;
+  const { data: stats, isLoading } = useRouteOpsDashboard(allowedRouteIds, allowedRouteCodes);
 
   if (isLoading) return <LoadingState message="Cargando dashboard..." />;
 
