@@ -39,6 +39,24 @@ export interface OrderStockStatus {
   purchase_available: number | null;
 }
 
+export interface DeliveryReturnItemInput {
+  item_id: string;
+  return_quantity: number;
+}
+
+export interface DeliveryReturnRecord {
+  id: string;
+  order_id: string;
+  product_id: string;
+  returned_quantity: number;
+  unit_price: number;
+  returned_subtotal: number;
+  reason: string | null;
+  recorded_by: string;
+  created_at: string;
+  products?: { name: string; code: string } | null;
+}
+
 export const ordersService = {
   async markPaidManually(orderId:string) {
     const {error}=await supabase.rpc('mark_order_paid_manually',{p_order_id:orderId});
@@ -82,7 +100,35 @@ export const ordersService = {
       .order('created_at', { ascending: false });
 
     if (error) throw error;
-    return data;
+
+    const ordersList = data || [];
+    if (ordersList.length > 0) {
+      try {
+        const orderIds = ordersList.map((o) => o.id);
+        const { data: returnsData } = await (supabase as any)
+          .from('sales_order_delivery_returns')
+          .select('*, products (name, code)')
+          .in('order_id', orderIds)
+          .order('created_at', { ascending: false });
+
+        if (Array.isArray(returnsData) && returnsData.length > 0) {
+          const returnsByOrder = new Map<string, DeliveryReturnRecord[]>();
+          for (const ret of returnsData as DeliveryReturnRecord[]) {
+            const list = returnsByOrder.get(ret.order_id) || [];
+            list.push(ret);
+            returnsByOrder.set(ret.order_id, list);
+          }
+          return ordersList.map((o) => ({
+            ...o,
+            sales_order_delivery_returns: returnsByOrder.get(o.id) || [],
+          }));
+        }
+      } catch {
+        // Table may not be migrated yet; degrade gracefully
+      }
+    }
+
+    return ordersList;
   },
 
   async getAllOrders() {
@@ -238,7 +284,13 @@ export const ordersService = {
     if (error) throw error;
   },
 
-  async markOrderAsDelivered(id: string, signedByName: string, signature: Blob) {
+  async markOrderAsDelivered(
+    id: string,
+    signedByName: string,
+    signature: Blob,
+    returnedItems?: DeliveryReturnItemInput[],
+    returnReason?: string,
+  ) {
     const { data: { user }, error: userError } = await supabase.auth.getUser();
     if (userError || !user) throw userError || new Error('Inicia sesión para confirmar la entrega');
     const path = `${user.id}/${id}/${createClientUuid()}.png`;
@@ -246,15 +298,42 @@ export const ordersService = {
     const { error: uploadError } = await bucket.upload(path, signature, { contentType: 'image/png', upsert: false });
     if (uploadError) throw uploadError;
     try {
-      const { data, error } = await supabase.rpc('confirm_order_delivery', {
-        p_order_id: id, p_signed_by_name: signedByName, p_signature_path: path,
-      });
+      const rpcParams: Record<string, unknown> = {
+        p_order_id: id,
+        p_signed_by_name: signedByName,
+        p_signature_path: path,
+      };
+      if (returnedItems && returnedItems.length > 0) {
+        rpcParams.p_returned_items = returnedItems;
+        rpcParams.p_return_reason = returnReason?.trim() || null;
+      }
+      const { data, error } = await (supabase.rpc as any)('confirm_order_delivery', rpcParams);
       if (error) throw error;
       return data;
     } catch (error) {
       await bucket.remove([path]);
       throw error;
     }
+  },
+
+  async registerDeliveryReturns(orderId: string, items: DeliveryReturnItemInput[], reason?: string) {
+    const { data, error } = await (supabase.rpc as any)('register_delivery_returns', {
+      p_order_id: orderId,
+      p_items: items,
+      p_reason: reason?.trim() || null,
+    });
+    if (error) throw error;
+    return data;
+  },
+
+  async getDeliveryReturns(orderId: string): Promise<DeliveryReturnRecord[]> {
+    const { data, error } = await (supabase as any)
+      .from('sales_order_delivery_returns')
+      .select('*, products (name, code)')
+      .eq('order_id', orderId)
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    return (data || []) as DeliveryReturnRecord[];
   },
 
   async getDeliveryReceipt(id: string) {

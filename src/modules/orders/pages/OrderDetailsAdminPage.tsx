@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ordersService, type OrderStockStatus } from '../services/orders.service';
+import { ordersService, type DeliveryReturnItemInput, type DeliveryReturnRecord, type OrderStockStatus } from '../services/orders.service';
 import { statusConfig } from './OrdersPage';
-import { ArrowLeft, ArrowRightLeft, Save, Loader2, Calendar, Plus, Minus, Trash2, ShieldCheck, FileText, Printer } from 'lucide-react';
+import { ArrowLeft, ArrowRightLeft, Save, Loader2, Calendar, Plus, Minus, Trash2, ShieldCheck, FileText, Printer, PackageX } from 'lucide-react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import toast from 'react-hot-toast';
@@ -18,6 +18,7 @@ import { OrderItemDiscount } from '../components/OrderItemDiscount';
 import { OrderReturns } from '../components/OrderReturns';
 import { OrderInvoiceRequests } from '../components/OrderInvoiceRequests';
 import { DeliverySignatureModal } from '../components/DeliverySignatureModal';
+import { DeliveryReturnModal } from '../components/DeliveryReturnModal';
 
 export const OrderDetailsAdminPage = () => {
   const { id } = useParams();
@@ -26,7 +27,9 @@ export const OrderDetailsAdminPage = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isSignatureModalOpen, setIsSignatureModalOpen] = useState(false);
+  const [isDeliveryReturnModalOpen, setIsDeliveryReturnModalOpen] = useState(false);
   const [deliveryReceipt, setDeliveryReceipt] = useState<Awaited<ReturnType<typeof ordersService.getDeliveryReceipt>>>(null);
+  const [deliveryReturns, setDeliveryReturns] = useState<DeliveryReturnRecord[]>([]);
   const [currentUserProfile, setCurrentUserProfile] = useState<any>(null);
   const [stockStatus, setStockStatus] = useState<Map<string, OrderStockStatus>>(new Map());
 
@@ -69,6 +72,11 @@ export const OrderDetailsAdminPage = () => {
           { event: '*', schema: 'public', table: 'sales_order_payments', filter: `order_id=eq.${id}` },
           () => fetchOrder(id, false)
         )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'sales_order_delivery_returns', filter: `order_id=eq.${id}` },
+          () => fetchOrder(id, false)
+        )
         .subscribe();
 
       return () => {
@@ -94,8 +102,12 @@ export const OrderDetailsAdminPage = () => {
       ordersService.getOrderStockStatus(orderId)
         .then(rows => setStockStatus(new Map(rows.map(row => [row.product_id, row]))))
         .catch(error => console.error('Error fetching order stock:', error));
-      const receipt = await ordersService.getDeliveryReceipt(orderId);
+      const [receipt, returnedAtDelivery] = await Promise.all([
+        ordersService.getDeliveryReceipt(orderId),
+        ordersService.getDeliveryReturns(orderId).catch(() => [] as DeliveryReturnRecord[]),
+      ]);
       setDeliveryReceipt(receipt);
+      setDeliveryReturns(returnedAtDelivery);
       setStatus(data.status);
       setWarehouseId((data as {warehouse_id?: string}).warehouse_id || '');
       setEstimatedDate(data.estimated_delivery_date || '');
@@ -129,17 +141,45 @@ export const OrderDetailsAdminPage = () => {
     }
   };
 
-  const handleMarkDelivered = async (signedByName: string, signature: Blob) => {
+  const handleMarkDelivered = async (
+    signedByName: string,
+    signature: Blob,
+    returnedItems: DeliveryReturnItemInput[],
+    returnReason: string,
+  ) => {
     if (!id) return;
     try {
       setIsSaving(true);
-      await ordersService.markOrderAsDelivered(id, signedByName, signature);
+      await ordersService.markOrderAsDelivered(id, signedByName, signature, returnedItems, returnReason);
       await fetchOrder(id);
       setIsSignatureModalOpen(false);
-      toast.success('Entrega confirmada con firma de recibido');
+      toast.success(
+        returnedItems.length > 0
+          ? 'Entrega confirmada, devolución aplicada y total actualizado'
+          : 'Entrega confirmada con firma de recibido',
+      );
     } catch (error) {
       console.error(error);
       toast.error((error as {message?: string})?.message || 'Error al marcar como entregado');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleRegisterDeliveryReturns = async (
+    returnedItems: DeliveryReturnItemInput[],
+    reason: string,
+  ) => {
+    if (!id) return;
+    try {
+      setIsSaving(true);
+      await ordersService.registerDeliveryReturns(id, returnedItems, reason);
+      await fetchOrder(id);
+      setIsDeliveryReturnModalOpen(false);
+      toast.success('Devolución en entrega registrada, inventario reintegrado y total actualizado');
+    } catch (error) {
+      console.error(error);
+      toast.error((error as { message?: string })?.message || 'No se pudo registrar la devolución en entrega');
     } finally {
       setIsSaving(false);
     }
@@ -515,6 +555,19 @@ export const OrderDetailsAdminPage = () => {
                   finally { setIsSaving(false); }
                 }}>Cancelar y reintegrar</button>
             )}
+            {(order.status === 'SHIPPED' || order.status === 'DELIVERED') &&
+              !order.warranty_return_id &&
+              order.sales_order_items?.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setIsDeliveryReturnModalOpen(true)}
+                  disabled={isSaving}
+                  className="w-full sm:w-auto justify-center px-4 py-2.5 text-[14px] font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-xl hover:bg-amber-100 transition-colors shadow-sm disabled:opacity-50 flex items-center gap-2"
+                >
+                  <PackageX className="w-4 h-4" />
+                  Devolución en entrega
+                </button>
+              )}
             {order.status === 'SHIPPED' && (
               <button
                 onClick={() => setIsSignatureModalOpen(true)}
@@ -668,7 +721,61 @@ export const OrderDetailsAdminPage = () => {
             <p className="text-[13px] text-muted mt-2">Recibió {deliveryReceipt.signed_by_name} · {new Date(deliveryReceipt.received_at).toLocaleString('es-MX')}</p>
             <button type="button" onClick={async () => { const tab = window.open('about:blank', '_blank'); if (tab) tab.opener = null; try { const url = await ordersService.getDeliverySignatureUrl(deliveryReceipt.signature_path); if (tab) tab.location.href = url; } catch (error) { tab?.close(); toast.error((error as Error).message); } }} className="mt-3 text-[13px] font-medium text-accent hover:underline">Ver firma</button>
           </div>}
-          <DeliverySignatureModal isOpen={isSignatureModalOpen} onClose={() => setIsSignatureModalOpen(false)} onConfirm={handleMarkDelivered} saving={isSaving} />
+          <DeliverySignatureModal
+            isOpen={isSignatureModalOpen}
+            onClose={() => setIsSignatureModalOpen(false)}
+            onConfirm={handleMarkDelivered}
+            saving={isSaving}
+            items={order.sales_order_items || []}
+            amountPaid={Number(order.amount_paid || 0)}
+            allowDeliveryReturns={!order.warranty_return_id}
+          />
+          <DeliveryReturnModal
+            isOpen={isDeliveryReturnModalOpen}
+            onClose={() => setIsDeliveryReturnModalOpen(false)}
+            onConfirm={handleRegisterDeliveryReturns}
+            saving={isSaving}
+            items={order.sales_order_items || []}
+            amountPaid={Number(order.amount_paid || 0)}
+          />
+          {deliveryReturns.length > 0 && (
+            <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 sm:p-6 shadow-sm space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <PackageX className="w-5 h-5 text-amber-700" />
+                  <div>
+                    <h3 className="text-[15px] font-semibold text-amber-950">Productos devueltos en entrega</h3>
+                    <p className="text-[12px] text-amber-800">
+                      Mercancía rechazada al entregar: ya fue descontada del total y reintegrada al inventario.
+                    </p>
+                  </div>
+                </div>
+                <span className="text-[14px] font-bold text-amber-900">
+                  −{formatCurrency(deliveryReturns.reduce((sum, r) => sum + Number(r.returned_subtotal || 0), 0))}
+                </span>
+              </div>
+              <div className="divide-y divide-amber-200/70 rounded-xl border border-amber-200/80 bg-white">
+                {deliveryReturns.map((ret) => (
+                  <div key={ret.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3 text-[13px]">
+                    <div className="min-w-0">
+                      <p className="font-medium text-ink">
+                        {ret.returned_quantity}x {ret.products?.name || 'Producto'}{' '}
+                        {ret.products?.code && <span className="text-muted text-[12px]">({ret.products.code})</span>}
+                      </p>
+                      <p className="text-[12px] text-muted mt-0.5">
+                        {format(new Date(ret.created_at), "d 'de' MMM, yyyy HH:mm", { locale: es })}
+                        {ret.reason ? ` · Motivo: ${ret.reason}` : ''}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="font-semibold text-amber-800">−{formatCurrency(ret.returned_subtotal)}</p>
+                      <p className="text-[11px] text-muted">{formatCurrency(ret.unit_price)} c/u</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {currentUserProfile?.user_type === 'ADMIN' && order.requires_invoice && (
             <OrderInvoiceRequests order={order} />
           )}

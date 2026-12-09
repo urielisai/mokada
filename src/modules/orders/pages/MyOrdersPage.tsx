@@ -308,6 +308,28 @@ export const MyOrdersPage = () => {
                   </div>
                 </div>
 
+                {/* Devoluciones en entrega */}
+                {Array.isArray(selectedOrder.sales_order_delivery_returns) && selectedOrder.sales_order_delivery_returns.length > 0 && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-2">
+                    <p className="text-[13px] font-semibold text-amber-900">
+                      Productos devueltos en entrega (ya descontados del total)
+                    </p>
+                    <div className="space-y-1.5">
+                      {selectedOrder.sales_order_delivery_returns.map((ret: any) => (
+                        <div key={ret.id} className="flex justify-between gap-3 text-[12px] text-amber-900">
+                          <span>
+                            {ret.returned_quantity}x {ret.products?.name || 'Producto'}
+                            {ret.reason ? ` — ${ret.reason}` : ''}
+                          </span>
+                          <span className="font-semibold shrink-0">
+                            −{new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(Number(ret.returned_subtotal || 0))}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {/* Totales */}
                 {(() => {
                   const taxSummary = calculateOrderItemsTaxSummary(
