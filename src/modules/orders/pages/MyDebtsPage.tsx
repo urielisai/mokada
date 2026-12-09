@@ -29,7 +29,7 @@ export const MyDebtsPage = () => {
     fetchMyDebts();
   }, []);
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Mexico_City' });
 
   const processedOrders = useMemo(() => {
     return orders.map((order) => {
@@ -44,6 +44,7 @@ export const MyDebtsPage = () => {
       const isOverdue =
         isCredit &&
         isApproved &&
+        order.status === 'DELIVERED' &&
         !isPaid &&
         order.due_date &&
         order.due_date < todayStr;
@@ -113,7 +114,11 @@ export const MyDebtsPage = () => {
           <span className="text-xs font-semibold text-ink">
             {item.payment_type === 'CREDITO' ? `Crédito (${item.credit_term_days || 15}d)` : 'Contado'}
           </span>
-          {item.due_date && <p className="text-[11px] text-muted">Límite: {item.due_date}</p>}
+          {item.due_date ? (
+            <p className="text-[11px] text-muted">Límite: {item.due_date}</p>
+          ) : item.payment_type === 'CREDITO' && item.status !== 'CANCELLED' && item.credit_approval_status !== 'REJECTED' ? (
+            <p className="text-[11px] text-muted">Inicia al entregar</p>
+          ) : null}
         </div>
       ),
     },

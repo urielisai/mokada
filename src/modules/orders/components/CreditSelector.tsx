@@ -75,7 +75,7 @@ export const CreditSelector = ({
             ))}
           </div>
 
-          <div className="pt-1 text-[12px] leading-relaxed">
+          <div className="space-y-1.5 pt-1 text-[12px] leading-relaxed">
             {isStaff ? (
               <div className="flex items-center gap-1.5 text-emerald-700 font-medium">
                 <ShieldCheck className="h-4 w-4 shrink-0" />
@@ -87,6 +87,9 @@ export const CreditSelector = ({
                 <span>La solicitud estará sujeta a autorización por el administrador.</span>
               </div>
             )}
+            <p className="text-[11px] text-muted">
+              El plazo de {creditTerm} días comienza a contar a partir del día en que se entregue el pedido.
+            </p>
           </div>
         </div>
       )}

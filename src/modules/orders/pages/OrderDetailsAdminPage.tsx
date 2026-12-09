@@ -554,7 +554,13 @@ export const OrderDetailsAdminPage = () => {
               <p className="text-xs opacity-90 mt-0.5">
                 Estado de crédito: {
                   order.credit_approval_status === 'APPROVED'
-                    ? `Autorizado ${order.due_date ? `(Fecha Límite de Pago: ${order.due_date})` : ''}`
+                    ? order.due_date
+                      ? `Autorizado · Fecha Límite de Pago: ${order.due_date}${
+                          deliveryReceipt?.received_at
+                            ? ` (entregado el ${format(new Date(deliveryReceipt.received_at), 'dd/MM/yyyy')})`
+                            : ''
+                        }`
+                      : `Autorizado (el plazo de ${order.credit_term_days || 15} días inicia al entregarse el pedido)`
                     : order.credit_approval_status === 'PENDING'
                     ? 'Pendiente de autorización por Administrador'
                     : 'Rechazado'

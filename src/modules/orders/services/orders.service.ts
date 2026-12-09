@@ -354,19 +354,7 @@ export const ordersService = {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) throw new Error('Not authenticated');
 
-    const { data: order } = await supabase
-      .from('sales_orders')
-      .select('credit_term_days')
-      .eq('id', orderId)
-      .single();
-
     const creditApprovedAt = new Date();
-    let dueDate: string | null = null;
-    if (order?.credit_term_days) {
-      const d = new Date(creditApprovedAt);
-      d.setDate(d.getDate() + order.credit_term_days);
-      dueDate = d.toISOString().split('T')[0];
-    }
 
     const { data, error } = await supabase
       .from('sales_orders')
@@ -374,7 +362,6 @@ export const ordersService = {
         credit_approval_status: 'APPROVED',
         credit_approved_at: creditApprovedAt.toISOString(),
         credit_approved_by: user.id,
-        due_date: dueDate
       })
       .eq('id', orderId)
       .select()
