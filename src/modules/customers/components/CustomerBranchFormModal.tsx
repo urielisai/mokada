@@ -695,7 +695,7 @@ export const EditableBranchImage = ({
         <Camera className="h-4 w-4" />
         {isUploading ? 'Subiendo...' : 'Actualizar'}
       </button>
-      <input ref={inputRef} type="file" accept="image/png,image/jpeg,image/webp" capture="environment" onChange={handleFileChange} className="sr-only" />
+      <input ref={inputRef} type="file" accept="image/png,image/jpeg,image/webp" onChange={handleFileChange} className="sr-only" />
     </div>
   );
 };

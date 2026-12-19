@@ -87,12 +87,13 @@ export const PaymentEvidenceModal = ({ isOpen, onClose, totalAmount, amountPaid,
             Comprobante (Transferencia) *
           </label>
           <p className="text-xs text-gray-500 mb-3">
-            Sube una imagen o captura de pantalla de tu transferencia.
+            Sube una imagen, captura de pantalla o PDF de tu transferencia.
           </p>
           <ImageUpload
             onChange={setEvidenceFile}
             value={evidenceFile}
             onClear={() => setEvidenceFile(null)}
+            accept="image/*,application/pdf"
           />
         </div>
 

@@ -482,6 +482,7 @@ export const RouteDebtsPage = () => {
                   onChange={setEvidenceFile}
                   value={evidenceFile}
                   onClear={() => setEvidenceFile(null)}
+                  accept="image/*,application/pdf"
                 />
               </div>
             )}

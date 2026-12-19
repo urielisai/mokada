@@ -1126,6 +1126,7 @@ export const OrderDetailsAdminPage = () => {
                 onChange={setEvidenceFile}
                 value={evidenceFile}
                 onClear={() => setEvidenceFile(null)}
+                accept="image/*,application/pdf"
               />
             </div>
           )}

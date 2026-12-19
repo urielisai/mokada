@@ -522,9 +522,8 @@ export const MyRoutePage = () => {
               <input
                 type="file"
                 accept="image/*,application/pdf,.xml"
-                capture="environment"
                 onChange={e => setAttachmentFile(e.target.files?.[0] || null)}
-                className="hidden"
+                className="sr-only"
               />
             </label>
           </div>
